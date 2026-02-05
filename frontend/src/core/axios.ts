@@ -1,13 +1,31 @@
-import axios from "axios";
+import axiosLib from "axios";
 import { TOKEN } from "../constants/common-constants";
 
-axios.interceptors.request.use((config) => {
-    if (localStorage.getItem(TOKEN)) {
-        config.headers["Authorization"] = localStorage.getItem(TOKEN);
-        return config;
-    } else {
-        return config;
+// We create the instance and name it 'instance' internally
+const instance = axiosLib.create();
+
+instance.interceptors.request.use((config) => {
+    const token = localStorage.getItem(TOKEN);
+
+    if (token && config.headers) {
+        // ✅ The standard Bearer prefix
+        config.headers["Authorization"] = `Bearer ${token}`;
     }
+    
+    return config;
+}, (error) => {
+    return Promise.reject(error);
 });
 
-export { axios };
+instance.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        if (error.response && error.response.status === 401) {
+            localStorage.removeItem(TOKEN);
+        }
+        return Promise.reject(error);
+    }
+);
+
+// ✅ KEY FIX: Export the instance as a named export called 'axios'
+export { instance as axios };

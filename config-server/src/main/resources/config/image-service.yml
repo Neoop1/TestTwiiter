@@ -7,7 +7,11 @@ spring:
     zipkin:
         base-url: http://${ZIPKIN_HOST:localhost}:9411
 
-
+    security:
+        oauth2:
+          resourceserver:
+            jwt:
+              secret-key: ${AMAZON_TOKEN_SECRET:dejavu_secret_key_for_twitter_clone_2026_long_enough_for_256_bits}
 amazon:
     s3:
         bucket:
@@ -34,10 +38,11 @@ eureka:
         registerWithEureka: ${REGISTER_WITH_EUREKA:true}
     instance:
         hostname: ${HOST_NAME:${spring.application.name}}  # work on swarm
-        instance-id: ${spring.application.name}:${random.uuid}
-        leaseRenewalIntervalInSeconds: ${LEASE_RENEWAL_INTERVAl_IN_SECONDS:10}
-        leaseExpirationDurationInSeconds: ${LEASE_EXPIRATION_DURATIONIN_SECONDS:20}
-        preferIpAddress: ${PREFER_IP_ADDRESS:false}
+        #instance-id: ${spring.application.name}:${random.uuid}
+        instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
+        leaseRenewalIntervalInSeconds: ${LEASE_RENEWAL_INTERVAL_IN_SECONDS:10}
+        leaseExpirationDurationInSeconds: ${LEASE_EXPIRATION_DURATION_IN_SECONDS:20}
+        preferIpAddress: ${PREFER_IP_ADDRESS:true}
 
 management:
     endpoints:

@@ -10,6 +10,7 @@ public interface AuthUserProjection {
     String getEmail();
     String getFullName();
     String getUsername();
+    String getPassword();
     String getLocation();
     String getAbout();
     String getWebsite();

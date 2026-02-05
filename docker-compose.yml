@@ -1,3 +1,8 @@
+x-common-env: &common-env
+  AMAZON_TOKEN_SECRET: "dejavu_secret_key_for_twitter_clone_2026_long_enough_for_256_bits"
+  JWT_SECRET: "dejavu_secret_key_for_twitter_clone_2026_long_enough_for_256_bits" 
+  EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
+
 services:
     postgres:
         container_name: postgres
@@ -17,7 +22,8 @@ services:
         ports:
             - "5432:5432"
         networks:
-            - postgres
+            - spring
+            #- postgres
         healthcheck:
            test: ["CMD-SHELL", "pg_isready", "-d", "postgres"]
            interval: 30s
@@ -33,7 +39,7 @@ services:
         command: server /data --console-address ":9001" 
         environment:
             MINIO_ROOT_USER: minio-user
-            MINIO_ROOT_PASSWORD: minio-password
+            MINIO_ROOT_PASSWORD: minio-password   
         volumes:
             - minio_data:/data
         healthcheck:
@@ -74,7 +80,8 @@ services:
         ports:
             - "5050:80"
         networks:
-            - postgres
+             - spring
+            #- postgres
         #restart: unless-stopped
 
     zipkin:
@@ -168,8 +175,8 @@ services:
         - "8181:8080"
       networks:
         - spring
-        - monitoring
-        - postgres
+        #- monitoring
+        #- postgres
   
     prometheus:
         image: prom/prometheus
@@ -204,11 +211,12 @@ services:
             REGISTER_WITH_EUREKA: 'false'
             FETCH_REGISTRY: 'false'
             ZIPKIN_HOST: zipkin
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8761:8761"
         networks:
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: eureka-server
             prometheus-port: 8761
@@ -234,6 +242,7 @@ services:
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
             ZIPKIN_HOST: zipkin
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         #    MINIO-Access-Key: 
         #    MINIO-Secret-Key: 
         #    MINIO-EndPoint: 
@@ -241,7 +250,7 @@ services:
             - "8888:8888"
         networks:
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: config-server
             prometheus-port: 8888
@@ -265,25 +274,37 @@ services:
         container_name: api-gateway
         hostname: api-gateway
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             CONFIG_SERVER_HOST: config-server
             ZIPKIN_HOST: zipkin
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
+            AMAZON_TOKEN_SECRET: "dejavu_secret_key_for_twitter_clone_2026_long_enough_for_256_bits" ## test Dev Only
+            #JAVA_OPTS: -Dreactor.netty.http.server.accessLogEnabled=true
         ports:
-            - ":8000:8000"
+            - "8000:8000"
         networks:
             - spring
-            - monitoring
+            #- monitoring
+            #- postgres
         labels:
             - "traefik.enable=true"
             - "traefik.docker.network=spring"
-            - "traefik.http.routers.backend.entrypoints=web"
-            - "traefik.http.routers.backend.rule=Host(`twitter.local`) && PathPrefix(`/websocket`) || PathPrefix(`/ui/v1`)"
+            - "traefik.http.routers.api-gateway.priority=10"
+            # Define the Router
+            - "traefik.http.routers.api-gateway.entrypoints=web"
+            - "traefik.http.routers.api-gateway.rule=Host(`twitter.local`) && (PathPrefix(`/ui/v1`) || PathPrefix(`/api/v1`) || PathPrefix(`/actuator`) || PathPrefix(`/websocket`))"
+            # Define the Service Port (Crucial for Traefik to find the right port inside)
+            - "traefik.http.services.api-gateway.loadbalancer.server.port=8000"
+            # Monitoring labels
             - "prometheus-job=api-gateway"
             - "prometheus-port=8000"
             - "prometheus-path=/actuator/prometheus"
+            - "traefik.enable=true"
         depends_on:
             - zipkin
             - eureka-server
@@ -302,21 +323,24 @@ services:
         container_name: user-service
         hostname: user-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
+            PREFER_IP_ADDRESS: 'true'
             FETCH_REGISTRY: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             DATASOURCE_HOST: postgres
             ZIPKIN_HOST: zipkin
             RABBITMQ_HOST: rabbitmq
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8001:8001"
         networks:
-            - postgres
+            #- postgres
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: user-service
             prometheus-port: 8001
@@ -342,21 +366,24 @@ services:
         container_name: tweet-service
         hostname: tweet-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             DATASOURCE_HOST: postgres
             ZIPKIN_HOST: zipkin
             RABBITMQ_HOST: rabbitmq
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8002:8002"
         networks:
-            - postgres
+            #- postgres
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: tweet-service
             prometheus-port: 8002
@@ -372,7 +399,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
 
     topic-service:
@@ -381,21 +408,24 @@ services:
         container_name: topic-service
         hostname: topic-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             DATASOURCE_HOST: postgres
             ZIPKIN_HOST: zipkin
             RABBITMQ_HOST: rabbitmq
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8003:8003"
         networks:
-            - postgres
+            #- postgres
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: topic-service
             prometheus-port: 8003
@@ -412,7 +442,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
         
 
@@ -422,21 +452,24 @@ services:
         container_name: tag-service
         hostname: tag-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             DATASOURCE_HOST: postgres
             ZIPKIN_HOST: zipkin
             RABBITMQ_HOST: rabbitmq
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8004:8004"
         networks:
-            - postgres
+            #- postgres
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: tag-service
             prometheus-port: 8004
@@ -452,7 +485,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
 
     lists-service:
@@ -461,21 +494,24 @@ services:
         container_name: lists-service
         hostname: lists-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             DATASOURCE_HOST: postgres
             ZIPKIN_HOST: zipkin
             RABBITMQ_HOST: rabbitmq
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8005:8005"
         networks:
-            - postgres
+            #- postgres
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: lists-service
             prometheus-port: 8005
@@ -491,7 +527,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
 
     chat-service:
@@ -500,21 +536,24 @@ services:
         container_name: chat-service
         hostname: chat-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             DATASOURCE_HOST: postgres
             ZIPKIN_HOST: zipkin
             RABBITMQ_HOST: rabbitmq
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8006:8006"
         networks:
-            - postgres
+            #- postgres
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: chat-service
             prometheus-port: 8006
@@ -530,7 +569,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
 
     notification-service:
@@ -539,21 +578,24 @@ services:
         container_name: notification-service
         hostname: notification-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             DATASOURCE_HOST: postgres
             ZIPKIN_HOST: zipkin
             RABBITMQ_HOST: rabbitmq
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8007:8007"
         networks:
-            - postgres
+            #- postgres
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: notification-service
             prometheus-port: 8007
@@ -569,7 +611,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
 
     email-service:
@@ -578,18 +620,21 @@ services:
         container_name: email-service
         hostname: email-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             BROKER_HOST: broker
             CONFIG_SERVER_HOST: config-server
             ZIPKIN_HOST: zipkin
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8020:8020"
         networks:
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: email-service
             prometheus-port: 8020
@@ -603,7 +648,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
 
     image-service:
@@ -612,17 +657,20 @@ services:
         container_name: image-service
         hostname: image-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             CONFIG_SERVER_HOST: config-server
             ZIPKIN_HOST: zipkin
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8021:8021"
         networks:
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: image-service
             prometheus-port: 8021
@@ -636,7 +684,7 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped
 
     websocket-service:
@@ -645,21 +693,30 @@ services:
         container_name: websocket-service
         hostname: websocket-service
         environment:
+            <<: *common-env
             EUREKA_HOST: eureka-server
             EUREKA_DEFAULT_ZONE: "http://eureka-server:8761/eureka"
             REGISTER_WITH_EUREKA: 'true'
             FETCH_REGISTRY: 'true'
+            PREFER_IP_ADDRESS: 'true'
             CONFIG_SERVER_HOST: config-server
             ZIPKIN_HOST: zipkin
+            SPRING_CLOUD_INETUTILS_PREFERRED_NETWORKS: 172.21
         ports:
             - "8022:8022"
         networks:
             - spring
-            - monitoring
+            #- monitoring
         labels:
             prometheus-job: websocket-service
             prometheus-port: 8022
             prometheus-path: /actuator/prometheus
+            traefik.enable: true
+            traefik.docker.network: spring
+            traefik.http.routers.websocket.priority: 100
+            traefik.http.routers.websocket.entrypoints: web
+            traefik.http.routers.websocket.rule: Host(`twitter.local`) && PathPrefix(`/websocket`)
+            traefik.http.services.websocket.loadbalancer.server.port: 8022
         depends_on:
             - zipkin
             - eureka-server
@@ -669,18 +726,18 @@ services:
            interval: 20s
            timeout: 5s
            retries: 5
-           start_period: 40s
+           start_period: 90s
         restart: unless-stopped        
             
     frontend:   
-        image: neoop1/twitter-frontend:v0.10
+        image: neoop1/twitter-frontend:v0.20
         build:
           context: ./frontend
           dockerfile: Dockerfile
         container_name: frontend
         hostname: frontend
-        ports:
-          - "3000:80"
+        #ports:
+        #  - "3000:80"
         networks:
             - spring
         depends_on:
@@ -692,21 +749,21 @@ services:
             - config-server
             - websocket-service
         labels:
-            - "traefik.enable=true"
-            - "traefik.docker.network=spring"
-            - "traefik.http.routers.frontend.entrypoints=web"
+           traefik.enable: true
+           traefik.docker.network: spring
+           traefik.http.routers.frontend.rule: Host(`twitter.local`)
 
-            - "traefik.http.services.frontend.loadbalancer.server.port=80"
-            - "traefik.http.routers.frontend.rule=Host(`twitter.local`)"
-      
-            #- traefik.http.routers.frontend.entrypoints=frontend-secure
-            #- traefik.http.routers.frontend.rule=Host(`twitter.local`)
-            #- traefik.http.routers.frontend.tls=true
+          # Router
+           traefik.http.routers.frontend.entrypoints: web
+        
+          # Service port inside container
+           traefik.http.services.frontend.loadbalancer.server.port: 80
+           traefik.http.routers.frontend.priority: 1 # Lowest priority
 
 
             
     traefik: #// reverse proxy and load balancer 
-        image: docker.io/library/traefik:v3.1.1
+        image: docker.io/library/traefik:v3.6.1
         container_name: traefik
         ports:
           - 80:80
@@ -718,23 +775,13 @@ services:
           - "--api.insecure=true"  # (Optional) Enable Dashboard, don't do in production
           - "--providers.docker"  
           - "--providers.docker.exposedbydefault=false" # (Optional) Enable this, if you want to expose all containers automatically
-
           - "--entrypoints.web.address=:80"
-          #- --entrypoints.backend.address=:8000
-          #- --entrypoints.web.http.redirections.entrypoint.to=frontend-secure
-          #- --entrypoints.web.http.redirections.entrypoint.scheme=https
-          #- --entrypoints.web.http.redirections.entrypoint.permanent=true
-          #- --entrypoints.frontend-secure.address=:443
         volumes:
            - /run/docker.sock:/run/docker.sock:ro
-        #  - ./traefik/traefik.yaml:/etc/traefik/traefik.yaml:ro
-        #  - ./traefik/conf/:/etc/traefik/conf/
-        #  - ./traefik/certs/:/etc/traefik/certs/
-        #environment:
-        #   - CF_DNS_API_TOKEN=cf-dns-api-token
+
         networks:
            - spring
-           - monitoring
+           #- monitoring
         restart: unless-stopped
 
 
@@ -744,7 +791,11 @@ networks:
         driver: bridge
     spring:
         driver: bridge
+        ipam:
+            config:
+                - subnet: 172.21.0.0/16
     monitoring:
+        driver: bridge
 
 volumes:
     postgres_prod:

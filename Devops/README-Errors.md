@@ -1,10 +1,23 @@
 ## Errors 
 
+
+# Commands 
+curl -v http://api-gateway:8000/ui/v1/auth/registration/check
+curl -X POST -v http://api-gateway:8000/ui/v1/auth/registration/check \
+-H "Content-Type: application/json" \
+-d '{"email": "test@test.com", "username": "testuser"}'
+
 # Run Site Without web security (Chrome browser without CORS)
 Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at http://twitter.local/ui/v1/user/token. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status code: 504.
 
 **Linux**
 chromium --disable-web-security --user-data-dir=./ChromeDevSession
+chromium --disable-web-security --enable-javascript --disable-gpu --user-data-dir=./ChromeDevSession
+
+
+
+chromium --disable-web-security --disable-gpu --disable-features=IsolateOrigins,site-per-process --user-data-dir=/tmp/chrome_dev_test --allow-running-in-insecure-installs
+
 **Windows**
 "C:\Program Files\Google\Chrome\Application\chrome.exe" --disable-web-security --user-data-dir="C:\tmpChromeSession"
 

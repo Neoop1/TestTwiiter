@@ -52,7 +52,10 @@ public class UserSettingsServiceImpl implements UserSettingsService {
 
         if (!userSettingsRepository.isEmailExist(authUserId, email)) {
             userSettingsRepository.updateEmail(email, authUserId);
-            String token = jwtProvider.createToken(email, UserRole.USER.name());
+            
+            // ✅ FIXED: Pass authUserId as the first argument
+            String token = jwtProvider.createToken(authUserId, email, UserRole.USER.name());
+            
             AuthUserProjection user = userRepository.getUserById(authUserId, AuthUserProjection.class).get();
             return Map.of("user", user, "token", token);
         }

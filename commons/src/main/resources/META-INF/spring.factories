@@ -1,0 +1,1 @@
+org.springframework.boot.autoconfigure.EnableAutoConfiguration=com.gmail.merikbest2015.configuration.CommonSecurityConfig

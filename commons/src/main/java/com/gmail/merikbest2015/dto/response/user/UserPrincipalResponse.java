@@ -1,8 +1,10 @@
 package com.gmail.merikbest2015.dto.response.user;
 
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 
-@Data
+@Getter
+@Setter
 public class UserPrincipalResponse {
     private Long id;
     private String email;

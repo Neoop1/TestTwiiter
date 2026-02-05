@@ -1,0 +1,14 @@
+## To all 
+
+AMAZON:
+  TOKEN:
+    SECRET: "dejavu_secret_key_for_twitter_clone_2026_long_enough_for_256_bits"
+    expiration: 3600000
+
+spring:
+  kafka:
+    consumer:
+      properties:
+        session.timeout.ms: 45000 # Increased from 10s
+        heartbeat.interval.ms: 3000
+        max.poll.interval.ms: 300000

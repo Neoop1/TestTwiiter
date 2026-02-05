@@ -99,7 +99,9 @@ public class RegistrationServiceImpl implements RegistrationService {
         userRepository.updatePassword(passwordEncoder.encode(password), user.getId());
         userRepository.updateActiveUserProfile(user.getId());
         updateUserProducer.sendUpdateUserEvent(user);
-        String token = jwtProvider.createToken(email, UserRole.USER.name());
+        
+        // ✅ FIXED: Pass user.getId() as the first argument
+        String token = jwtProvider.createToken(user.getId(), email, UserRole.USER.name());
         return Map.of("user", user, "token", token);
     }
 }

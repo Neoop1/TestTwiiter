@@ -1,57 +1,92 @@
-package com.gmail.merikbest2015.filter;
+package com.gmail.merikbest2015.configuration;
 
-import com.gmail.merikbest2015.dto.response.user.UserPrincipalResponse;
-import com.gmail.merikbest2015.security.JwtAuthenticationException;
-import com.gmail.merikbest2015.security.JwtProvider;
-import org.springframework.cloud.gateway.filter.GatewayFilter;
-import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
+import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import reactor.core.publisher.Mono;
 
-import static com.gmail.merikbest2015.constants.ErrorMessage.JWT_TOKEN_EXPIRED;
-import static com.gmail.merikbest2015.constants.FeignConstants.USER_SERVICE;
-import static com.gmail.merikbest2015.constants.PathConstants.*;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
 
-@Component
-public class AuthFilter extends AbstractGatewayFilterFactory<AuthFilter.Config> {
+import static com.gmail.merikbest2015.constants.PathConstants.AUTH_USER_ID_HEADER;
 
-    private final JwtProvider jwtProvider;
-    private final RestTemplate restTemplate;
+@Configuration
+@EnableWebFluxSecurity
+public class SecurityConfig {
 
-    public AuthFilter(JwtProvider jwtProvider, RestTemplate restTemplate) {
-        super(Config.class);
-        this.jwtProvider = jwtProvider;
-        this.restTemplate = restTemplate;
+    @Value("${AMAZON_TOKEN_SECRET:dejavu_secret_key_for_twitter_clone_2026_long_enough_for_256_bits}")
+    private String jwtSecret;
+
+    @Bean
+    public NimbusReactiveJwtDecoder jwtDecoder() {
+        byte[] keyBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
+        SecretKeySpec originalKey = new SecretKeySpec(keyBytes, "HmacSHA256");
+        return NimbusReactiveJwtDecoder.withSecretKey(originalKey).build();
     }
 
-    @Override
-    public GatewayFilter apply(Config config) {
-        return (exchange, chain) -> {
-            String token = jwtProvider.resolveToken(exchange.getRequest());
-            boolean isTokenValid = jwtProvider.validateToken(token);
+    @Bean
+    public GlobalFilter customGlobalFilter() {
+        return (exchange, chain) -> exchange.getPrincipal()
+                .map(principal -> {
+                    if (principal instanceof JwtAuthenticationToken) {
+                        JwtAuthenticationToken jwtToken = (JwtAuthenticationToken) principal;
+                        Object idValue = jwtToken.getTokenAttributes().get("id");
+                        String id = (idValue != null) ? String.valueOf(idValue) : "0";
+                        String email = jwtToken.getName(); 
 
-            if (token != null && isTokenValid) {
-                String email = jwtProvider.parseToken(token);
-                UserPrincipalResponse user = restTemplate.getForObject(
-                        String.format("http://%s:8001%s", USER_SERVICE, API_V1_AUTH + USER_EMAIL),
-                        UserPrincipalResponse.class,
-                        email
-                );
-
-                if (user.getActivationCode() != null) {
-                    throw new JwtAuthenticationException("Email not activated");
-                }
-                exchange.getRequest()
-                        .mutate()
-                        .header(AUTH_USER_ID_HEADER, String.valueOf(user.getId()))
-                        .build();
-                return chain.filter(exchange);
-            } else {
-                throw new JwtAuthenticationException(JWT_TOKEN_EXPIRED);
-            }
-        };
+                        ServerHttpRequest request = exchange.getRequest().mutate()
+                                .header(AUTH_USER_ID_HEADER, id)
+                                .header("X-User-Email", email)
+                                .build();
+                        
+                        return exchange.mutate().request(request).build();
+                    }
+                    return exchange;
+                })
+                .flatMap(chain::filter);
     }
 
-    public static class Config {
+    @Bean
+    public SecurityWebFilterChain springSecurityFilterChain(ServerHttpSecurity http) {
+        return http
+            .csrf(ServerHttpSecurity.CsrfSpec::disable)
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
+            .authorizeExchange(exchanges -> exchanges
+                .pathMatchers("/ui/v1/auth/**", "/api/v1/auth/**", "/websocket/**", "/actuator/**").permitAll()
+                .pathMatchers(HttpMethod.OPTIONS).permitAll()
+                .anyExchange().authenticated()
+            )
+            .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+            .build();
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration corsConfig = new CorsConfiguration();
+        corsConfig.setAllowCredentials(true);
+        corsConfig.setAllowedOrigins(Arrays.asList("http://twitter.local", "http://localhost:3000"));
+        corsConfig.setAllowedHeaders(Collections.singletonList("*"));
+        corsConfig.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", corsConfig);
+        return source;
     }
 }

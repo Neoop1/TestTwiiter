@@ -35,8 +35,8 @@ eureka:
     instance:
         hostname: ${HOST_NAME:${spring.application.name}}  # work on swarm
         instance-id: ${spring.application.name}:${random.uuid}
-        leaseRenewalIntervalInSeconds: ${LEASE_RENEWAL_INTERVAl_IN_SECONDS:10}
-        leaseExpirationDurationInSeconds: ${LEASE_EXPIRATION_DURATIONIN_SECONDS:20}
+        leaseRenewalIntervalInSeconds: ${LEASE_RENEWAL_INTERVAL_IN_SECONDS:10}
+        leaseExpirationDurationInSeconds: ${LEASE_EXPIRATION_DURATION_IN_SECONDS:20}
         preferIpAddress: ${PREFER_IP_ADDRESS:true}
 
 

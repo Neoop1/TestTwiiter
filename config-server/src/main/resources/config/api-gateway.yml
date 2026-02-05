@@ -1,127 +1,219 @@
 server:
-    port: 8000
+  port: 8000
+  forward-headers-strategy: framework
 
 spring:
-    application:
-        name: api-gateway
-    cloud:
-        gateway:
-            globalcors:
-                corsConfigurations:
-                    '[/ui/v1/**]':
-                        #allowedOrigins: "http://localhost:3000"
-                        allowedOrigins: "http://twitter.local"
-                        exposedHeaders: "page-total-count"
-                        allowedHeaders: "*"
-                        allowedMethods:
-                        - GET
-                        - POST
-                        - PUT
-                        - DELETE
-                        - PATCH
-                        - OPTIONS
-                        - HEAD
-            discovery:
-                locator:
-                    enabled: true
-                    lower-case-service-id: true
-            routes:
-                -   id: topic-service
-                    uri: lb://topic-service
-                    predicates:
-                        - Path=/ui/v1/topics/**
-                    filters:
-                        - AuthFilter
+  application:
+    name: api-gateway
 
-                -   id: tag-service
-                    uri: lb://tag-service
-                    predicates:
-                        - Path=/ui/v1/tags/**, /api/v1/tags/**
-                    filters:
-                        - AuthFilter
+  cloud:
+    gateway:
 
-                -   id: tweet-service
-                    uri: lb://tweet-service
-                    predicates:
-                        - Path=/ui/v1/tweets/**, /api/v1/tweets/**
-                    filters:
-                        - AuthFilter
+      # ✅ Default filters
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+      # ✅ Global CORS configuration
+      globalcors:
+        add-to-chain: true
+        corsConfigurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://twitter.local"
+              - "http://localhost:80"
+              - "http://frontend:80"              
+              - "http://localhost:3000"
+              - "http://frontend:3000"          
+            allowedHeaders: "*"
+            allowedMethods: "*"
+            allowCredentials: true
+            exposedHeaders:
+              - "page-total-count"
 
-                -   id: user-service
-                    uri: lb://user-service
-                    predicates:
-                        - Path=/ui/v1/user/**, /api/v1/user/**, /api/v1/auth/**
-                    filters:
-                        - name: AuthFilter
+      # ✅ Enable service discovery routes automatically
+      discovery:
+        locator:
+          enabled: false #true
+          lower-case-service-id: true
+      main:
+        web:
+          set-status-on-exception: true
+      # ✅ Manual routes configuration
+      routes:
 
-                -   id: auth-service
-                    uri: lb://user-service
-                    predicates:
-                        - Path=/ui/v1/auth/**
+        # ---------------- USER ----------------
+        - id: user-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/ui/v1/user/**, /api/v1/user/**
+          filters:
+            - TokenRelay
+            - StripPrefix=0     
 
-                -   id: lists-service
-                    uri: lb://lists-service
-                    predicates:
-                        - Path=/ui/v1/lists/**, /api/v1/lists/**
-                    filters:
-                        - AuthFilter
+        - id: user-auth
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/ui/v1/auth/**, /api/v1/auth/**
+          filters:
+            - StripPrefix=0      
 
-                -   id: chat-service
-                    uri: lb://chat-service
-                    predicates:
-                        - Path=/ui/v1/chat/**
-                    filters:
-                        - AuthFilter
+        # ---------------- TOPICS ----------------
+        - id: topic-service
+          uri: lb://TOPIC-SERVICE
+          predicates:
+            - Path=/ui/v1/topics/**
+          filters:
+            #- name: AuthFilter
+            - TokenRelay
+            - StripPrefix=0
+        # ---------------- TAGS ----------------
+        - id: tag-service
+          uri: lb://TAG-SERVICE
+          predicates:
+            - Path=/ui/v1/tags/**, /api/v1/tags/**
+          filters:
+            #- name: AuthFilter
+            - TokenRelay
+            - StripPrefix=0
 
-                -   id: notification-service
-                    uri: lb://notification-service
-                    predicates:
-                        - Path=/ui/v1/notification/**
-                    filters:
-                        - AuthFilter
+        # ---------------- TWEETS ----------------
+        - id: tweet-service
+          uri: lb://TWEET-SERVICE
+          predicates:
+            - Path=/ui/v1/tweets, /ui/v1/tweets/**, /api/v1/tweets/**
+          filters:
+            - StripPrefix=0
+            #- name: AuthFilter
+            - TokenRelay
 
-                -   id: websocket-service
-                    uri: lb://websocket-service
-                    predicates:
-                        - Path=/websocket/**, /api/v1/websocket/**
+        # ---------------- LISTS ----------------
+        - id: lists-service
+          uri: lb://LISTS-SERVICE
+          predicates:
+            - Path=/ui/v1/lists/**, /api/v1/lists/**
+          filters:
+            #- name: AuthFilter
+            - TokenRelay
+            - StripPrefix=0 
+        # ---------------- CHAT ----------------
+        - id: chat-service
+          uri: lb://CHAT-SERVICE
+          predicates:
+            - Path=/ui/v1/chat/**
+          filters:
+            #- name: AuthFilter
+            - TokenRelay
+            - StripPrefix=0
+        # ---------------- NOTIFICATIONS ----------------
+        - id: notification-service
+          uri: lb://NOTIFICATION-SERVICE
+          predicates:
+            - Path=/ui/v1/notification/**
+          filters:
+            #- name: AuthFilter
+            - TokenRelay
+            - StripPrefix=0  
+        # ---------------- WEBSOCKET ----------------
+        - id: websocket-service
+          uri: lb://WEBSOCKET-SERVICE
+          order: -1  # Evaluate this before other routes
+          predicates:
+            - Path=/websocket/**
+          #filters:
+          #  - StripPrefix=0
+          #  - name: RemoveRequestHeader
+          #    args:
+          #       name: Authorization
 
-                -   id: image-service
-                    uri: lb://image-service
-                    predicates:
-                        - Path=/api/v1/image/upload, /ui/v1/image/upload
-                    filters:
-                        - AuthFilter
+        # ---------------- IMAGE UPLOAD ----------------
+        - id: image-service
+          uri: lb://IMAGE-SERVICE
+          predicates:
+            - Path=/api/v1/image/upload, /ui/v1/image/upload
+          filters:
+            #- name: AuthFilter
+            - TokenRelay
+            - StripPrefix=0 
+        # ---------------- EMAIL ----------------
+        - id: email-service
+          uri: lb://EMAIL-SERVICE
+          predicates:
+            - Path=/api/v1/email/suggested
+          filters:
+            - StripPrefix=0  
+    security:
+        oauth2:
+          resourceserver:
+            jwt:
+              secret-key: ${AMAZON_TOKEN_SECRET:dejavu_secret_key_for_twitter_clone_2026_long_enough_for_256_bits}
 
-                -   id: email-service
-                    uri: lb://email-service
-                    predicates:
-                        - Path=/api/v1/email/suggested
-
-    zipkin:
-        base-url: http://${ZIPKIN_HOST:localhost}:9411
+# ==========================================================
+# ✅ EUREKA CLIENT CONFIG
+# ==========================================================
 
 eureka:
-    client:
-        service-url:
-            defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
-        fetchRegistry: ${FETCH_REGISTRY:true}
-        registerWithEureka: ${REGISTER_WITH_EUREKA:true}
-    instance:
-        hostname: ${HOST_NAME:${spring.application.name}}  # work on swarm
-        instance-id: ${spring.application.name}:${random.uuid}
-        leaseRenewalIntervalInSeconds: ${LEASE_RENEWAL_INTERVAl_IN_SECONDS:10}
-        leaseExpirationDurationInSeconds: ${LEASE_EXPIRATION_DURATIONIN_SECONDS:20}
-        preferIpAddress: ${PREFER_IP_ADDRESS:false}
-        
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://localhost:8761/eureka/}
+
+    fetchRegistry: ${FETCH_REGISTRY:true}
+    registerWithEureka: ${REGISTER_WITH_EUREKA:true}
+
+  instance:
+    hostname: ${HOST_NAME:${spring.application.name}}
+    #instance-id: ${spring.application.name}:${random.uuid}
+    instance-id: ${spring.application.name}:${spring.cloud.client.ip-address}:${server.port}
+    preferIpAddress: ${PREFER_IP_ADDRESS:true}
+    #ealth-check-url-path: /actuator/health
+    leaseRenewalIntervalInSeconds: ${LEASE_RENEWAL_INTERVAL_IN_SECONDS:10}
+    leaseExpirationDurationInSeconds: ${LEASE_EXPIRATION_DURATION_IN_SECONDS:20}
+
+
+# ==========================================================
+# ✅ ZIPKIN + TRACING 
+# ==========================================================
+
 management:
-    endpoints:
-        web:
-            exposure:
-                include: 'prometheus, health'
-    metrics:
-        export:
-            prometheus:
-                enabled: true
-        distribution:
-            percentiles-histogram:
-                "[http.server.requests]": true
+  tracing:
+    sampling:
+      probability: 1.0
+
+    zipkin:
+      endpoint: http://${ZIPKIN_HOST:localhost}:9411
+
+
+# ==========================================================
+# ✅ PROMETHEUS METRICS
+# ==========================================================
+
+  endpoints:
+    web:
+      exposure:
+        include: "prometheus,health,info,gateway"
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+    distribution:
+      percentiles-histogram:
+        "[http.server.requests]": true
+
+
+# ==========================================================
+# ✅ DEBUG LOGGING
+# ==========================================================
+
+logging:
+  level:
+    org.springframework.cloud.gateway: TRACE
+    org.springframework.security: DEBUG
+    org.springframework.security.oauth2: DEBUG
+    org.springframework.web.reactive.function.client.ExchangeFunctions: TRACE
+    org.springframework.security.web.server.util.matcher: WARN
+    org.springframework.cloud.gateway.filter.ratelimit: DEBUG
+    reactor.netty.http.server.AccessLog: INFO

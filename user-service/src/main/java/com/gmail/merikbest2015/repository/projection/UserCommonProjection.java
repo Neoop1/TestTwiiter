@@ -6,4 +6,5 @@ public interface UserCommonProjection {
     String getFullName();
     String getActivationCode();
     String getPasswordResetCode();
+    boolean isActive();
 }

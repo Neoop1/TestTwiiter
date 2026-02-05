@@ -8,7 +8,10 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 
 @EnableEurekaClient
 @EnableFeignClients
-@SpringBootApplication(exclude = {DataSourceAutoConfiguration.class})
+@SpringBootApplication(
+    exclude = {DataSourceAutoConfiguration.class},
+    scanBasePackages = {"com.gmail.merikbest2015"} 
+)
 public class WebSocketServiceApplication {
     public static void main(String[] args) {
         SpringApplication.run(WebSocketServiceApplication.class, args);

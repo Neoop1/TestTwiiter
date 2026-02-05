@@ -1,5 +1,5 @@
 import React from "react";
-import axios from "axios";
+import axios from "../../../../../core/axios";
 import MockAdapter from "axios-mock-adapter";
 import { Button } from "@material-ui/core";
 import { ReactWrapper } from "enzyme";

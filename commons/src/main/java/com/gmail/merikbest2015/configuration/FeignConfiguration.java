@@ -18,9 +18,15 @@ public class FeignConfiguration {
     public RequestInterceptor requestInterceptor() {
         return template -> {
             RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-            if (attributes != null) {
+            
+            if (attributes instanceof ServletRequestAttributes) {
                 HttpServletRequest request = ((ServletRequestAttributes) attributes).getRequest();
-                template.header(AUTH_USER_ID_HEADER, request.getHeader(AUTH_USER_ID_HEADER));
+                String userId = request.getHeader(AUTH_USER_ID_HEADER);
+                
+                if (userId != null) {
+                    // This forwards the User ID to the next microservice
+                    template.header(AUTH_USER_ID_HEADER, userId);
+                }
             }
         };
     }

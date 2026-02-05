@@ -64,7 +64,13 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         userServiceHelper.processInputErrors(bindingResult);
         AuthUserProjection user = userRepository.getUserByEmail(request.getEmail(), AuthUserProjection.class)
                 .orElseThrow(() -> new ApiRequestException(USER_NOT_FOUND, HttpStatus.NOT_FOUND));
-        String token = jwtProvider.createToken(request.getEmail(), UserRole.USER.name());
+        
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new ApiRequestException(INCORRECT_PASSWORD, HttpStatus.FORBIDDEN);
+        }
+
+        // ✅ FIXED: Now passing the numeric ID into the token
+        String token = jwtProvider.createToken(user.getId(), user.getEmail(), UserRole.USER.name());
         return Map.of("user", user, "token", token);
     }
 
@@ -72,7 +78,9 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     public Map<String, Object> getUserByToken() {
         AuthUserProjection user = userRepository.getUserById(getUserId(), AuthUserProjection.class)
                 .orElseThrow(() -> new ApiRequestException(USER_NOT_FOUND, HttpStatus.NOT_FOUND));
-        String token = jwtProvider.createToken(user.getEmail(), UserRole.USER.name());
+        
+        // ✅ FIXED: Now passing the numeric ID into the token
+        String token = jwtProvider.createToken(user.getId(), user.getEmail(), UserRole.USER.name());
         return Map.of("user", user, "token", token);
     }
 
@@ -90,9 +98,11 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         userServiceHelper.processInputErrors(bindingResult);
         UserCommonProjection user = userRepository.getUserByEmail(email, UserCommonProjection.class)
                 .orElseThrow(() -> new ApiRequestException(EMAIL_NOT_FOUND, HttpStatus.NOT_FOUND));
-        userRepository.updatePasswordResetCode(UUID.randomUUID().toString().substring(0, 7), user.getId());
-        String passwordResetCode = userRepository.getPasswordResetCode(user.getId());
-        SendEmailEvent sendEmailEvent = toSendPasswordResetEmailEvent(user.getEmail(), user.getFullName(), passwordResetCode);
+        
+        String code = UUID.randomUUID().toString().substring(0, 7);
+        userRepository.updatePasswordResetCode(code, user.getId());
+        
+        SendEmailEvent sendEmailEvent = toSendPasswordResetEmailEvent(user.getEmail(), user.getFullName(), code);
         sendEmailProducer.sendEmail(sendEmailEvent);
         return "Reset password code is send to your E-mail";
     }
@@ -110,6 +120,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         checkMatchPasswords(password, password2);
         UserCommonProjection user = userRepository.getUserByEmail(email, UserCommonProjection.class)
                 .orElseThrow(() -> new InputFieldException(HttpStatus.NOT_FOUND, Map.of("email", EMAIL_NOT_FOUND)));
+        
         userRepository.updatePassword(passwordEncoder.encode(password), user.getId());
         userRepository.updatePasswordResetCode(null, user.getId());
         return "Password successfully changed!";
@@ -132,8 +143,10 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     private Long getUserId() {
         RequestAttributes attribs = RequestContextHolder.getRequestAttributes();
+        if (attribs == null) return 0L;
         HttpServletRequest request = ((ServletRequestAttributes) attribs).getRequest();
-        return Long.parseLong(request.getHeader(AUTH_USER_ID_HEADER));
+        String header = request.getHeader(AUTH_USER_ID_HEADER);
+        return (header != null) ? Long.parseLong(header) : 0L;
     }
 
     private void checkMatchPasswords(String password, String password2) {

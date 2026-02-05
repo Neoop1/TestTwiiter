@@ -1,32 +1,27 @@
-FROM node:16.13-alpine3.15 AS builder
+# Stage: Build
+FROM node:18.20.4-alpine AS builder
+
 WORKDIR /app
+
+# Copy dependency files
 COPY package*.json ./
-RUN apk --no-cache add --virtual .builds-deps build-base python3
-RUN npm config set legacy-peer-deps true
-# slow internet connection
-RUN npm config set fetch-retry-mintimeout 20000 
-RUN npm config set fetch-retry-maxtimeout 120000 
-#######
-RUN npm install   && npm rebuild bcrypt --build-from-source && npm cache clean --force 
-#RUN npm install --production && npm rebuild bcrypt --build-from-source && npm cache clean --force 
+
+# 1. Install standard dependencies
+RUN npm install --legacy-peer-deps
+
+# 2. FORCE FIX: Install AJV 8 to satisfy ajv-keywords/Webpack 5
+# This resolves the 'Cannot find module ajv/dist/compile/codegen' error
+RUN npm install ajv@^8.0.0 ajv-keywords@^5.0.0 --legacy-peer-deps
+
 COPY . .
-RUN npm install --save-dev ajv@^7 
+
+
 RUN npm run build
 
-
-FROM nginx:1.25.2-alpine-slim
-
+#Production (Nginx)
+FROM nginx:1.25-alpine
 COPY --from=builder /app/build /usr/share/nginx/html
 COPY ./nginx.conf /etc/nginx/conf.d/default.conf
+
 EXPOSE 80
-
 CMD ["nginx", "-g", "daemon off;"]
-
-
-
-
-
-
-
-
-
